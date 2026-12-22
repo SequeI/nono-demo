@@ -4,7 +4,7 @@ This demo uses a `package.json` manifest and a single nono profile in [packs/hel
 
 ## Pull and verify
 
-Use a nono build that includes direct packs. The [CLI preview release](../../releases/tag/cli-preview) provides the Linux ARM64 build used by this workflow. On other platforms, build the direct-packs CLI from the nono checkout.
+Use a nono build that includes direct packs. The [CLI preview release](https://github.com/SequeI/nono-demo/releases/tag/cli-preview) provides the Linux ARM64 build used by this workflow. On other platforms, build the direct-packs CLI from the nono checkout.
 
 ```bash
 repo=SequeI/nono-demo
@@ -24,7 +24,7 @@ nono pack verify @pack/hello-release
 nono run --profile @pack/hello-release -- /usr/bin/true
 ```
 
-You can also pull a checkout with `nono pull --from ./packs/hello --as hello-local --issuer "$issuer" --signer "$signer"`. Pin a specific release by using its versioned download URL. Run from a project directory of your choice. The example profile gives the sandbox read access to that working directory.
+You can also pull a checkout with `nono pull --from ./packs/hello --as hello-local --issuer "$issuer" --signer "$signer"`. To pin a specific release, use its versioned asset URL. The [first signed release](https://github.com/SequeI/nono-demo/releases/tag/hello-v0.1.0-1) includes `hello.tar.gz`. Run from a project directory of your choice. The example profile gives the sandbox read access to that working directory.
 
 ## Publish your own pack
 
