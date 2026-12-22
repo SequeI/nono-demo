@@ -1,0 +1,72 @@
+name: Sign and publish Hello pack
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: publish-hello
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NONO_NO_UPDATE_CHECK: "1"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+
+      - name: Install the pinned demo CLI build
+        run: |
+          set -euo pipefail
+          gh release download cli-preview --pattern nono-linux-arm64.gz --dir "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          printf '%s  %s\n' '32e6daaae3072ca9164d7f1a5883cb3f12b831c327eabd7723990b01395b9169' nono-linux-arm64.gz | sha256sum --check
+          gzip -dc nono-linux-arm64.gz > nono
+          chmod 755 nono
+          printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Sign the manifest and declared artifacts
+        run: nono pack sign ./packs/hello --keyless
+
+      - name: Commit the bundle and publish an archive
+        id: publish
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add packs/hello/.nono-pack.bundle
+          git commit -m 'Sign Hello pack'
+          git push origin HEAD:main
+          commit=$(git rev-parse HEAD)
+          version=$(jq -er .version packs/hello/package.json)
+          tag="hello-v$version-$GITHUB_RUN_NUMBER"
+          archive="$RUNNER_TEMP/hello.tar.gz"
+          tar -czf "$archive" -C packs/hello package.json policy.json .nono-pack.bundle
+          gh release create "$tag" "$archive" --target "$commit" \
+            --title "Hello direct pack $version" \
+            --notes "Signed Hello pack from commit $commit."
+          printf 'tag=%s\ncommit=%s\n' "$tag" "$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Verify the local folder, GitHub folder, and release asset
+        env:
+          PACK_TAG: ${{ steps.publish.outputs.tag }}
+          PACK_COMMIT: ${{ steps.publish.outputs.commit }}
+        run: |
+          set -euo pipefail
+          signer="https://github.com/$GITHUB_REPOSITORY/.github/workflows/publish-pack.yml@refs/heads/main"
+          issuer=https://token.actions.githubusercontent.com
+          pull() {
+            nono pull --from "$1" --as "$2" --issuer "$issuer" --signer "$signer"
+          }
+          pull ./packs/hello hello-local
+          pull "https://github.com/$GITHUB_REPOSITORY/tree/$PACK_COMMIT/packs/hello" hello-folder
+          pull "https://github.com/$GITHUB_REPOSITORY/releases/download/$PACK_TAG/hello.tar.gz" hello-release
+          for name in hello-local hello-folder hello-release; do
+            nono pack verify "@pack/$name"
+          done
+          nono list --installed --json | jq -e '.direct_packs | length == 3 and (map(.digest) | unique | length == 1)'
